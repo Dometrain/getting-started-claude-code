@@ -1,6 +1,7 @@
 export interface Expense {
   id: string;
   amount: number;
+  currency: string;
   description: string;
   date: string;
   createdAt: string;
@@ -8,6 +9,7 @@ export interface Expense {
 
 export interface CreateExpenseInput {
   amount: number;
+  currency: string;
   description: string;
   date: string;
 }

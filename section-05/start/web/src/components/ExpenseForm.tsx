@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createExpense, type CreateExpenseInput } from "../api/expenses";
+import { DEFAULT_CURRENCY, SUPPORTED_CURRENCIES } from "../lib/currency";
 import styles from "./ExpenseForm.module.css";
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -8,6 +9,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 export function ExpenseForm() {
   const queryClient = useQueryClient();
   const [amount, setAmount] = useState("");
+  const [currency, setCurrency] = useState(DEFAULT_CURRENCY);
   const [description, setDescription] = useState("");
   const [date, setDate] = useState(today);
   const [clientError, setClientError] = useState<string | null>(null);
@@ -17,6 +19,7 @@ export function ExpenseForm() {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["expenses"] });
       setAmount("");
+      setCurrency(DEFAULT_CURRENCY);
       setDescription("");
       setDate(today());
       setClientError(null);
@@ -46,7 +49,7 @@ export function ExpenseForm() {
     }
 
     setClientError(null);
-    mutation.mutate({ amount: parsedAmount, description: trimmed, date });
+    mutation.mutate({ amount: parsedAmount, currency, description: trimmed, date });
   }
 
   const errorMessage = clientError ?? (mutation.error instanceof Error ? mutation.error.message : null);
@@ -66,6 +69,16 @@ export function ExpenseForm() {
             onChange={(event) => setAmount(event.target.value)}
             required
           />
+        </label>
+        <label className={styles.field}>
+          <span>Currency</span>
+          <select value={currency} onChange={(event) => setCurrency(event.target.value)}>
+            {SUPPORTED_CURRENCIES.map((code) => (
+              <option key={code} value={code}>
+                {code}
+              </option>
+            ))}
+          </select>
         </label>
         <label className={styles.field}>
           <span>Description</span>

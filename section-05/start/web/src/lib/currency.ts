@@ -1,11 +1,17 @@
-export const CURRENCY_LOCALE = "de-DE";
-export const CURRENCY_CODE = "EUR";
+export const SUPPORTED_CURRENCIES = ["EUR", "USD", "GBP"] as const;
+export const DEFAULT_CURRENCY = "EUR";
 
-const formatter = new Intl.NumberFormat(CURRENCY_LOCALE, {
-  style: "currency",
-  currency: CURRENCY_CODE,
-});
+const formatters = new Map<string, Intl.NumberFormat>();
 
-export function formatCurrency(amount: number): string {
-  return formatter.format(amount);
+function formatterFor(currency: string): Intl.NumberFormat {
+  let formatter = formatters.get(currency);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(undefined, { style: "currency", currency });
+    formatters.set(currency, formatter);
+  }
+  return formatter;
+}
+
+export function formatCurrency(amount: number, currency: string): string {
+  return formatterFor(currency).format(amount);
 }
