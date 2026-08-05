@@ -12,6 +12,11 @@ export interface CreateExpenseInput {
   date: string;
 }
 
+export interface ExpenseFilter {
+  from?: string;
+  to?: string;
+}
+
 const ENDPOINT = "/api/expenses";
 
 async function readError(response: Response): Promise<string> {
@@ -19,8 +24,17 @@ async function readError(response: Response): Promise<string> {
   return text || `${response.status} ${response.statusText}`;
 }
 
-export async function listExpenses(signal?: AbortSignal): Promise<Expense[]> {
-  const response = await fetch(ENDPOINT, { signal });
+export async function listExpenses(filter?: ExpenseFilter, signal?: AbortSignal): Promise<Expense[]> {
+  const params = new URLSearchParams();
+  if (filter?.from) {
+    params.set("from", filter.from);
+  }
+  if (filter?.to) {
+    params.set("to", filter.to);
+  }
+  const query = params.toString();
+
+  const response = await fetch(query ? `${ENDPOINT}?${query}` : ENDPOINT, { signal });
   if (!response.ok) {
     throw new Error(await readError(response));
   }

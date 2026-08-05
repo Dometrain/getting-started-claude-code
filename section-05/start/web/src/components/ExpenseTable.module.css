@@ -1,3 +1,56 @@
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.filters {
+  display: flex;
+  align-items: flex-end;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.filterField {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.875rem;
+  color: #334155;
+}
+
+.filterField input {
+  padding: 0.55rem 0.7rem;
+  border: 1px solid #cbd5f5;
+  border-radius: 8px;
+  font: inherit;
+  background: #fff;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.filterField input:focus {
+  outline: none;
+  border-color: #6366f1;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2);
+}
+
+.clearButton {
+  padding: 0.55rem 0.9rem;
+  border: 1px solid #cbd5f5;
+  border-radius: 8px;
+  background: #fff;
+  color: #334155;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.clearButton:hover {
+  background: #f1f5f9;
+  border-color: #94a3b8;
+}
+
 .table {
   width: 100%;
   border-collapse: collapse;
