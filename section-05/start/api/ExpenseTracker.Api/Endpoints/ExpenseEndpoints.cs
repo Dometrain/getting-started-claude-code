@@ -79,11 +79,62 @@ public static class ExpenseEndpoints
     }
 
     private static async Task<IResult> ListAsync(
+        string? from,
+        string? to,
         ExpenseDbContext db,
         CancellationToken cancellationToken)
     {
-        var expenses = await db.Expenses
-            .AsNoTracking()
+        var errors = new Dictionary<string, string[]>();
+        DateOnly? fromDate = null;
+        DateOnly? toDate = null;
+
+        if (!string.IsNullOrWhiteSpace(from))
+        {
+            if (DateOnly.TryParseExact(from, "yyyy-MM-dd", out var parsedFrom))
+            {
+                fromDate = parsedFrom;
+            }
+            else
+            {
+                errors["From"] = ["From must be a valid date in YYYY-MM-DD format."];
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(to))
+        {
+            if (DateOnly.TryParseExact(to, "yyyy-MM-dd", out var parsedTo))
+            {
+                toDate = parsedTo;
+            }
+            else
+            {
+                errors["To"] = ["To must be a valid date in YYYY-MM-DD format."];
+            }
+        }
+
+        if (fromDate.HasValue && toDate.HasValue && fromDate.Value > toDate.Value)
+        {
+            errors["From"] = ["From must not be after To."];
+        }
+
+        if (errors.Count > 0)
+        {
+            return Results.ValidationProblem(errors);
+        }
+
+        var query = db.Expenses.AsNoTracking().AsQueryable();
+
+        if (fromDate.HasValue)
+        {
+            query = query.Where(e => e.Date >= fromDate.Value);
+        }
+
+        if (toDate.HasValue)
+        {
+            query = query.Where(e => e.Date <= toDate.Value);
+        }
+
+        var expenses = await query
             .OrderByDescending(e => e.Date)
             .ThenByDescending(e => e.CreatedAt)
             .Select(e => new ExpenseResponse(e.Id, e.Amount, e.Description, e.Date, e.CreatedAt))
