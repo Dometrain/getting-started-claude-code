@@ -37,6 +37,13 @@ namespace ExpenseTracker.Api.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasDefaultValueSql("(now() at time zone 'utc')");
 
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasDefaultValueSql("'EUR'");
+
                     b.Property<DateOnly>("Date")
                         .HasColumnType("date");
 

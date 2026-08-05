@@ -46,6 +46,58 @@ public sealed class ExpenseApiTests
     }
 
     [Fact]
+    public async Task Should_default_currency_to_EUR_when_omitted()
+    {
+        var payload = new CreateExpenseRequest(
+            Amount: 4.00m,
+            Description: "No currency specified",
+            Date: new DateOnly(2026, 9, 1));
+
+        var response = await _client.PostAsJsonAsync("/api/expenses", payload, _ct);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var created = await response.Content.ReadFromJsonAsync<ExpenseResponse>(JsonOptions, _ct);
+        Assert.NotNull(created);
+        Assert.Equal("EUR", created.Currency);
+    }
+
+    [Fact]
+    public async Task Should_accept_and_echo_explicit_supported_currency()
+    {
+        var payload = new CreateExpenseRequest(
+            Amount: 15.00m,
+            Description: "Hotel in London",
+            Date: new DateOnly(2026, 9, 2),
+            Currency: "GBP");
+
+        var response = await _client.PostAsJsonAsync("/api/expenses", payload, _ct);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var created = await response.Content.ReadFromJsonAsync<ExpenseResponse>(JsonOptions, _ct);
+        Assert.NotNull(created);
+        Assert.Equal("GBP", created.Currency);
+    }
+
+    [Fact]
+    public async Task Should_return_400_problem_details_when_currency_is_unsupported()
+    {
+        var payload = new CreateExpenseRequest(
+            Amount: 9.99m,
+            Description: "Unsupported currency",
+            Date: new DateOnly(2026, 9, 3),
+            Currency: "JPY");
+
+        var response = await _client.PostAsJsonAsync("/api/expenses", payload, _ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions, _ct);
+        var errors = problem.GetProperty("errors");
+        Assert.True(errors.TryGetProperty("Currency", out _));
+    }
+
+    [Fact]
     public async Task Should_return_expenses_ordered_by_date_descending_when_listing()
     {
         var older = new CreateExpenseRequest(5m, "Older expense", new DateOnly(2026, 1, 1));

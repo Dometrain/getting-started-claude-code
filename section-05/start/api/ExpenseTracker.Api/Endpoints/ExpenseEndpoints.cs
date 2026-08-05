@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using ExpenseTracker.Api.Contracts;
 using ExpenseTracker.Api.Data;
 using ExpenseTracker.Api.Domain;
@@ -7,6 +8,13 @@ namespace ExpenseTracker.Api.Endpoints;
 
 public static class ExpenseEndpoints
 {
+    private static readonly HashSet<string> AllowedCurrencies = new(StringComparer.Ordinal) { "EUR", "USD", "GBP" };
+
+    private static readonly Expression<Func<Expense, ExpenseResponse>> ToResponseExpression =
+        e => new ExpenseResponse(e.Id, e.Amount, e.Currency, e.Description, e.Date, e.CreatedAt);
+
+    private static readonly Func<Expense, ExpenseResponse> ToResponse = ToResponseExpression.Compile();
+
     public static IEndpointRouteBuilder MapExpenseEndpoints(this IEndpointRouteBuilder routes)
     {
         var group = routes.MapGroup("/api/expenses");
@@ -27,7 +35,7 @@ public static class ExpenseEndpoints
         var expense = await db.Expenses
             .AsNoTracking()
             .Where(e => e.Id == id)
-            .Select(e => new ExpenseResponse(e.Id, e.Amount, e.Description, e.Date, e.CreatedAt))
+            .Select(ToResponseExpression)
             .FirstOrDefaultAsync(cancellationToken);
 
         return expense is null ? Results.NotFound() : Results.Ok(expense);
@@ -59,6 +67,15 @@ public static class ExpenseEndpoints
             errors["Date"] = ["Date is required."];
         }
 
+        var currency = string.IsNullOrWhiteSpace(request.Currency)
+            ? "EUR"
+            : request.Currency.Trim().ToUpperInvariant();
+
+        if (!AllowedCurrencies.Contains(currency))
+        {
+            errors["Currency"] = [$"Currency must be one of: {string.Join(", ", AllowedCurrencies)}."];
+        }
+
         if (errors.Count > 0)
         {
             return Results.ValidationProblem(errors);
@@ -67,6 +84,7 @@ public static class ExpenseEndpoints
         var expense = new Expense
         {
             Amount = decimal.Round(request.Amount, 2, MidpointRounding.AwayFromZero),
+            Currency = currency,
             Description = request.Description!.Trim(),
             Date = request.Date,
         };
@@ -86,32 +104,25 @@ public static class ExpenseEndpoints
         CancellationToken cancellationToken)
     {
         var errors = new Dictionary<string, string[]>();
-        DateOnly? fromDate = null;
-        DateOnly? toDate = null;
 
-        if (!string.IsNullOrWhiteSpace(from))
+        DateOnly? ParseDate(string? value, string field)
         {
-            if (DateOnly.TryParseExact(from, "yyyy-MM-dd", out var parsedFrom))
+            if (string.IsNullOrWhiteSpace(value))
             {
-                fromDate = parsedFrom;
+                return null;
             }
-            else
+
+            if (DateOnly.TryParseExact(value, "yyyy-MM-dd", out var parsed))
             {
-                errors["From"] = ["From must be a valid date in YYYY-MM-DD format."];
+                return parsed;
             }
+
+            errors[field] = [$"{field} must be a valid date in YYYY-MM-DD format."];
+            return null;
         }
 
-        if (!string.IsNullOrWhiteSpace(to))
-        {
-            if (DateOnly.TryParseExact(to, "yyyy-MM-dd", out var parsedTo))
-            {
-                toDate = parsedTo;
-            }
-            else
-            {
-                errors["To"] = ["To must be a valid date in YYYY-MM-DD format."];
-            }
-        }
+        var fromDate = ParseDate(from, "From");
+        var toDate = ParseDate(to, "To");
 
         if (fromDate.HasValue && toDate.HasValue && fromDate.Value > toDate.Value)
         {
@@ -123,7 +134,26 @@ public static class ExpenseEndpoints
             return Results.ValidationProblem(errors);
         }
 
-        var query = db.Expenses.AsNoTracking().AsQueryable();
+        var expenses = await QueryExpenses(db, fromDate, toDate).ToListAsync(cancellationToken);
+
+        return Results.Ok(expenses);
+    }
+
+    private static async Task<IResult> RecentAsync(
+        ExpenseDbContext db,
+        CancellationToken cancellationToken)
+    {
+        var earliest = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-6);
+
+        var expenses = await QueryExpenses(db, earliest, toDate: null).ToListAsync(cancellationToken);
+
+        return Results.Ok(expenses);
+    }
+
+    private static IQueryable<ExpenseResponse> QueryExpenses(
+        ExpenseDbContext db, DateOnly? fromDate, DateOnly? toDate)
+    {
+        var query = db.Expenses.AsNoTracking();
 
         if (fromDate.HasValue)
         {
@@ -135,32 +165,9 @@ public static class ExpenseEndpoints
             query = query.Where(e => e.Date <= toDate.Value);
         }
 
-        var expenses = await query
+        return query
             .OrderByDescending(e => e.Date)
             .ThenByDescending(e => e.CreatedAt)
-            .Select(e => new ExpenseResponse(e.Id, e.Amount, e.Description, e.Date, e.CreatedAt))
-            .ToListAsync(cancellationToken);
-
-        return Results.Ok(expenses);
+            .Select(ToResponseExpression);
     }
-
-    private static async Task<IResult> RecentAsync(
-        ExpenseDbContext db,
-        CancellationToken cancellationToken)
-    {
-        var earliest = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-6);
-
-        var expenses = await db.Expenses
-            .AsNoTracking()
-            .Where(e => e.Date >= earliest)
-            .OrderByDescending(e => e.Date)
-            .ThenByDescending(e => e.CreatedAt)
-            .Select(e => new ExpenseResponse(e.Id, e.Amount, e.Description, e.Date, e.CreatedAt))
-            .ToListAsync(cancellationToken);
-
-        return Results.Ok(expenses);
-    }
-
-    private static ExpenseResponse ToResponse(Expense e) =>
-        new(e.Id, e.Amount, e.Description, e.Date, e.CreatedAt);
 }
