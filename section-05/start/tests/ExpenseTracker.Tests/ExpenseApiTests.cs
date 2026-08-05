@@ -181,6 +181,24 @@ public sealed class ExpenseApiTests
         Assert.True(errors.TryGetProperty("From", out _));
     }
 
+    [Fact]
+    public async Task Should_return_only_expenses_from_last_seven_days_when_listing_recent()
+    {
+        var marker = Guid.NewGuid();
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var withinWindow = new CreateExpenseRequest(1m, $"Recent-{marker}", today.AddDays(-3));
+        var outsideWindow = new CreateExpenseRequest(1m, $"Old-{marker}", today.AddDays(-10));
+
+        var withinId = await CreateAndGetIdAsync(withinWindow);
+        var outsideId = await CreateAndGetIdAsync(outsideWindow);
+
+        var list = await _client.GetFromJsonAsync<List<ExpenseResponse>>("/api/expenses/recent", JsonOptions, _ct);
+
+        Assert.NotNull(list);
+        Assert.Contains(list, e => e.Id == withinId);
+        Assert.DoesNotContain(list, e => e.Id == outsideId);
+    }
+
     private async Task<Guid> CreateAndGetIdAsync(CreateExpenseRequest payload)
     {
         var response = await _client.PostAsJsonAsync("/api/expenses", payload, _ct);

@@ -13,6 +13,7 @@ public static class ExpenseEndpoints
 
         group.MapPost("/", CreateAsync);
         group.MapGet("/", ListAsync);
+        group.MapGet("/recent", RecentAsync);
         group.MapGet("/{id:guid}", GetByIdAsync);
 
         return routes;
@@ -135,6 +136,23 @@ public static class ExpenseEndpoints
         }
 
         var expenses = await query
+            .OrderByDescending(e => e.Date)
+            .ThenByDescending(e => e.CreatedAt)
+            .Select(e => new ExpenseResponse(e.Id, e.Amount, e.Description, e.Date, e.CreatedAt))
+            .ToListAsync(cancellationToken);
+
+        return Results.Ok(expenses);
+    }
+
+    private static async Task<IResult> RecentAsync(
+        ExpenseDbContext db,
+        CancellationToken cancellationToken)
+    {
+        var earliest = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-6);
+
+        var expenses = await db.Expenses
+            .AsNoTracking()
+            .Where(e => e.Date >= earliest)
             .OrderByDescending(e => e.Date)
             .ThenByDescending(e => e.CreatedAt)
             .Select(e => new ExpenseResponse(e.Id, e.Amount, e.Description, e.Date, e.CreatedAt))
