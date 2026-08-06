@@ -81,6 +81,88 @@ public sealed class ExpenseApiTests
     }
 
     [Fact]
+    public async Task Should_default_currency_to_EUR_when_currency_is_omitted()
+    {
+        var payload = new CreateExpenseRequest(
+            Amount: 4.50m,
+            Description: "Currency default: omitted",
+            Date: new DateOnly(2026, 3, 11));
+
+        var response = await _client.PostAsJsonAsync("/api/expenses", payload, _ct);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+
+        var created = await response.Content.ReadFromJsonAsync<ExpenseResponse>(JsonOptions, _ct);
+        Assert.NotNull(created);
+        Assert.Equal("EUR", created.Currency);
+    }
+
+    [Fact]
+    public async Task Should_treat_empty_currency_as_omitted_and_default_to_EUR()
+    {
+        var payload = new CreateExpenseRequest(
+            Amount: 4.75m,
+            Description: "Currency default: empty string",
+            Date: new DateOnly(2026, 3, 12),
+            Currency: "");
+
+        var response = await _client.PostAsJsonAsync("/api/expenses", payload, _ct);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+
+        var created = await response.Content.ReadFromJsonAsync<ExpenseResponse>(JsonOptions, _ct);
+        Assert.NotNull(created);
+        Assert.Equal("EUR", created.Currency);
+    }
+
+    [Fact]
+    public async Task Should_accept_allowed_currency_codes_other_than_the_default()
+    {
+        var usdPayload = new CreateExpenseRequest(
+            Amount: 15m,
+            Description: "Currency: USD",
+            Date: new DateOnly(2026, 3, 13),
+            Currency: "USD");
+        var gbpPayload = new CreateExpenseRequest(
+            Amount: 12m,
+            Description: "Currency: GBP",
+            Date: new DateOnly(2026, 3, 14),
+            Currency: "GBP");
+
+        var usdResponse = await _client.PostAsJsonAsync("/api/expenses", usdPayload, _ct);
+        var gbpResponse = await _client.PostAsJsonAsync("/api/expenses", gbpPayload, _ct);
+
+        Assert.Equal(HttpStatusCode.Created, usdResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, gbpResponse.StatusCode);
+
+        var usdCreated = await usdResponse.Content.ReadFromJsonAsync<ExpenseResponse>(JsonOptions, _ct);
+        var gbpCreated = await gbpResponse.Content.ReadFromJsonAsync<ExpenseResponse>(JsonOptions, _ct);
+        Assert.NotNull(usdCreated);
+        Assert.NotNull(gbpCreated);
+        Assert.Equal("USD", usdCreated.Currency);
+        Assert.Equal("GBP", gbpCreated.Currency);
+    }
+
+    [Fact]
+    public async Task Should_return_400_problem_details_when_currency_is_not_in_allowed_set()
+    {
+        var payload = new CreateExpenseRequest(
+            Amount: 8m,
+            Description: "Currency: not allowed",
+            Date: new DateOnly(2026, 3, 15),
+            Currency: "XXX");
+
+        var response = await _client.PostAsJsonAsync("/api/expenses", payload, _ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions, _ct);
+        var errors = problem.GetProperty("errors");
+        Assert.True(errors.TryGetProperty("Currency", out _));
+    }
+
+    [Fact]
     public async Task Should_return_only_expenses_within_inclusive_date_range_when_from_and_to_provided()
     {
         var before = await CreateExpenseAsync("Before range", new DateOnly(2090, 6, 10));
