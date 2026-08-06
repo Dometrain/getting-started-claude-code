@@ -1,3 +1,4 @@
+using System.Globalization;
 using ExpenseTracker.Api.Contracts;
 using ExpenseTracker.Api.Data;
 using ExpenseTracker.Api.Domain;
@@ -64,17 +65,70 @@ public static class ExpenseEndpoints
     }
 
     private static async Task<IResult> ListAsync(
+        string? from,
+        string? to,
         ExpenseDbContext db,
         CancellationToken cancellationToken)
     {
-        var expenses = await db.Expenses
-            .AsNoTracking()
+        var errors = new Dictionary<string, string[]>();
+
+        if (!TryParseOptionalDate(from, out var fromDate))
+        {
+            errors["from"] = ["from must be a valid date in yyyy-MM-dd format."];
+        }
+
+        if (!TryParseOptionalDate(to, out var toDate))
+        {
+            errors["to"] = ["to must be a valid date in yyyy-MM-dd format."];
+        }
+
+        if (fromDate is not null && toDate is not null && fromDate > toDate)
+        {
+            errors["from"] = ["from must not be after to."];
+        }
+
+        if (errors.Count > 0)
+        {
+            return Results.ValidationProblem(errors);
+        }
+
+        IQueryable<Expense> query = db.Expenses.AsNoTracking();
+
+        if (fromDate is not null)
+        {
+            query = query.Where(e => e.Date >= fromDate.Value);
+        }
+
+        if (toDate is not null)
+        {
+            query = query.Where(e => e.Date <= toDate.Value);
+        }
+
+        var expenses = await query
             .OrderByDescending(e => e.Date)
             .ThenByDescending(e => e.CreatedAt)
             .Select(e => new ExpenseResponse(e.Id, e.Amount, e.Description, e.Date, e.CreatedAt))
             .ToListAsync(cancellationToken);
 
         return Results.Ok(expenses);
+    }
+
+    private static bool TryParseOptionalDate(string? raw, out DateOnly? value)
+    {
+        value = null;
+
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return true;
+        }
+
+        if (DateOnly.TryParseExact(raw, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+        {
+            value = parsed;
+            return true;
+        }
+
+        return false;
     }
 
     private static ExpenseResponse ToResponse(Expense e) =>
