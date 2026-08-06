@@ -189,6 +189,35 @@ public sealed class ExpenseApiTests
         Assert.Contains(list, e => e.Id == created.Id);
     }
 
+    [Fact]
+    public async Task Should_return_only_expenses_within_last_7_days_when_listing_recent()
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+
+        var current = await CreateExpenseAsync("Recent: today", today);
+        var threeDaysAgo = await CreateExpenseAsync("Recent: 3 days ago", today.AddDays(-3));
+        var sixDaysAgo = await CreateExpenseAsync("Recent: 6 days ago (boundary)", today.AddDays(-6));
+        var sevenDaysAgo = await CreateExpenseAsync("Not recent: 7 days ago", today.AddDays(-7));
+        var tenDaysAgo = await CreateExpenseAsync("Not recent: 10 days ago", today.AddDays(-10));
+
+        var response = await _client.GetAsync("/api/expenses/recent", _ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var list = await response.Content.ReadFromJsonAsync<List<ExpenseResponse>>(JsonOptions, _ct);
+        Assert.NotNull(list);
+        Assert.Contains(list, e => e.Id == current.Id);
+        Assert.Contains(list, e => e.Id == threeDaysAgo.Id);
+        Assert.Contains(list, e => e.Id == sixDaysAgo.Id);
+        Assert.DoesNotContain(list, e => e.Id == sevenDaysAgo.Id);
+        Assert.DoesNotContain(list, e => e.Id == tenDaysAgo.Id);
+        Assert.All(list, e => Assert.InRange(e.Date, today.AddDays(-6), today));
+
+        var dates = list.Select(e => e.Date).ToList();
+        var sorted = dates.OrderByDescending(d => d).ToList();
+        Assert.Equal(sorted, dates);
+    }
+
     private async Task<ExpenseResponse> CreateExpenseAsync(string description, DateOnly date)
     {
         var payload = new CreateExpenseRequest(Amount: 1m, Description: description, Date: date);
