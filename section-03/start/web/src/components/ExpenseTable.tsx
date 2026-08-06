@@ -1,6 +1,8 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { listExpenses, type Expense } from "../api/expenses";
 import { formatCurrency } from "../lib/currency";
+import { ExpenseFilters } from "./ExpenseFilters";
 import styles from "./ExpenseTable.module.css";
 
 const dateFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
@@ -21,44 +23,88 @@ function byDateDescending(a: Expense, b: Expense): number {
 }
 
 export function ExpenseTable() {
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+
+  const rangeError = from && to && from > to ? "From date must not be after to date." : null;
+
   const query = useQuery({
-    queryKey: ["expenses"],
-    queryFn: ({ signal }) => listExpenses(signal),
+    queryKey: ["expenses", { from, to }],
+    queryFn: ({ signal }) => listExpenses({ from, to }, signal),
+    enabled: !rangeError,
   });
 
+  function handleClear() {
+    setFrom("");
+    setTo("");
+  }
+
+  const filters = (
+    <ExpenseFilters
+      from={from}
+      to={to}
+      onFromChange={setFrom}
+      onToChange={setTo}
+      onClear={handleClear}
+      error={rangeError}
+    />
+  );
+
+  if (rangeError) {
+    return filters;
+  }
+
   if (query.isPending) {
-    return <p className={styles.status}>Loading expenses...</p>;
+    return (
+      <>
+        {filters}
+        <p className={styles.status}>Loading expenses...</p>
+      </>
+    );
   }
 
   if (query.isError) {
     const message = query.error instanceof Error ? query.error.message : "Unknown error";
-    return <p className={`${styles.status} ${styles.error}`} role="alert">Could not load expenses: {message}</p>;
+    return (
+      <>
+        {filters}
+        <p className={`${styles.status} ${styles.error}`} role="alert">Could not load expenses: {message}</p>
+      </>
+    );
   }
 
   const expenses = [...query.data].sort(byDateDescending);
 
   if (expenses.length === 0) {
-    return <p className={styles.status}>No expenses yet. Add your first one above.</p>;
+    return (
+      <>
+        {filters}
+        <p className={styles.status}>No expenses yet. Add your first one above.</p>
+      </>
+    );
   }
 
   return (
-    <table className={styles.table}>
-      <thead>
-        <tr>
-          <th scope="col">Date</th>
-          <th scope="col">Description</th>
-          <th scope="col" className={styles.amount}>Amount</th>
-        </tr>
-      </thead>
-      <tbody>
-        {expenses.map((expense) => (
-          <tr key={expense.id}>
-            <td>{formatDate(expense.date)}</td>
-            <td>{expense.description}</td>
-            <td className={styles.amount}>{formatCurrency(expense.amount)}</td>
+    <>
+      {filters}
+      <table className={styles.table}>
+        <thead>
+          <tr>
+            <th scope="col">Date</th>
+            <th scope="col">Description</th>
+            <th scope="col" className={styles.amount}>Amount</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {expenses.map((expense) => (
+            <tr key={expense.id}>
+              <td>{formatDate(expense.date)}</td>
+              <td>{expense.description}</td>
+              <td className={styles.amount}>{formatCurrency(expense.amount)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
   );
 }
