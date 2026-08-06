@@ -44,6 +44,14 @@ export async function listExpenses(
   return (await response.json()) as Expense[];
 }
 
+export async function listRecentExpenses(signal?: AbortSignal): Promise<Expense[]> {
+  const response = await fetch(`${ENDPOINT}/recent`, { signal });
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+  return (await response.json()) as Expense[];
+}
+
 export async function createExpense(input: CreateExpenseInput): Promise<Expense> {
   const response = await fetch(ENDPOINT, {
     method: "POST",

@@ -32,6 +32,12 @@
   box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2);
 }
 
+.field input:disabled {
+  background: #f1f5f9;
+  color: #94a3b8;
+  cursor: not-allowed;
+}
+
 .fields button {
   padding: 0.55rem 1rem;
   border: 1px solid #cbd5f5;
@@ -51,6 +57,16 @@
 .fields button:disabled {
   color: #94a3b8;
   cursor: not-allowed;
+}
+
+.toggle[aria-pressed="true"] {
+  background: #4f46e5;
+  border-color: #4f46e5;
+  color: #fff;
+}
+
+.toggle[aria-pressed="true"]:hover {
+  background: #4338ca;
 }
 
 .error {

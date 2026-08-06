@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { listExpenses, type Expense } from "../api/expenses";
+import { listExpenses, listRecentExpenses, type Expense } from "../api/expenses";
 import { formatCurrency } from "../lib/currency";
 import { ExpenseFilters } from "./ExpenseFilters";
 import styles from "./ExpenseTable.module.css";
@@ -25,18 +25,24 @@ function byDateDescending(a: Expense, b: Expense): number {
 export function ExpenseTable() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  const [recentOnly, setRecentOnly] = useState(false);
 
-  const rangeError = from && to && from > to ? "From date must not be after to date." : null;
+  const rangeError = !recentOnly && from && to && from > to ? "From date must not be after to date." : null;
 
   const query = useQuery({
-    queryKey: ["expenses", { from, to }],
-    queryFn: ({ signal }) => listExpenses({ from, to }, signal),
+    queryKey: recentOnly ? ["expenses", "recent"] : ["expenses", { from, to }],
+    queryFn: ({ signal }) => (recentOnly ? listRecentExpenses(signal) : listExpenses({ from, to }, signal)),
     enabled: !rangeError,
   });
 
   function handleClear() {
     setFrom("");
     setTo("");
+    setRecentOnly(false);
+  }
+
+  function handleToggleRecent() {
+    setRecentOnly((current) => !current);
   }
 
   const filters = (
@@ -46,6 +52,8 @@ export function ExpenseTable() {
       onFromChange={setFrom}
       onToChange={setTo}
       onClear={handleClear}
+      recentOnly={recentOnly}
+      onToggleRecent={handleToggleRecent}
       error={rangeError}
     />
   );
