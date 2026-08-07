@@ -21,6 +21,12 @@ export interface ExpenseFilters {
   to?: string;
 }
 
+export interface MonthlyTotal {
+  month: string;
+  currency: string;
+  total: number;
+}
+
 const ENDPOINT = "/api/expenses";
 
 async function readError(response: Response): Promise<string> {
@@ -55,6 +61,14 @@ export async function listRecentExpenses(signal?: AbortSignal): Promise<Expense[
     throw new Error(await readError(response));
   }
   return (await response.json()) as Expense[];
+}
+
+export async function listMonthlyTotals(signal?: AbortSignal): Promise<MonthlyTotal[]> {
+  const response = await fetch(`${ENDPOINT}/totals`, { signal });
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+  return (await response.json()) as MonthlyTotal[];
 }
 
 export async function createExpense(input: CreateExpenseInput): Promise<Expense> {
