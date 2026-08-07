@@ -214,6 +214,53 @@ public sealed class ExpenseApiTests(PostgresApiFactory factory)
         Assert.True(errors.TryGetProperty("Currency", out _));
     }
 
+    [Fact]
+    public async Task Should_sum_totals_by_month_and_currency_when_listing_totals()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var client = factory.CreateClient();
+
+        await CreateExpenseAsync(client, new(10m, "Totals same month/currency A", new DateOnly(2031, 3, 5)), ct);
+        await CreateExpenseAsync(client, new(15m, "Totals same month/currency B", new DateOnly(2031, 3, 20)), ct);
+        await CreateExpenseAsync(client, new(7m, "Totals same month other currency", new DateOnly(2031, 3, 10), "USD"), ct);
+        await CreateExpenseAsync(client, new(3m, "Totals other month", new DateOnly(2031, 2, 1)), ct);
+
+        var totals = await client.GetFromJsonAsync<List<MonthlyCurrencyTotalResponse>>(
+            "/api/expenses/totals", JsonOptions, ct);
+
+        Assert.NotNull(totals);
+        var marchEur = Assert.Single(totals, t => t.Month == "2031-03" && t.Currency == "EUR");
+        Assert.Equal(25m, marchEur.Total);
+        var marchUsd = Assert.Single(totals, t => t.Month == "2031-03" && t.Currency == "USD");
+        Assert.Equal(7m, marchUsd.Total);
+        var february = Assert.Single(totals, t => t.Month == "2031-02" && t.Currency == "EUR");
+        Assert.Equal(3m, february.Total);
+    }
+
+    [Fact]
+    public async Task Should_order_totals_by_month_descending_then_currency_ascending_when_listing_totals()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var client = factory.CreateClient();
+
+        await CreateExpenseAsync(client, new(1m, "Order oldest", new DateOnly(2032, 1, 1)), ct);
+        await CreateExpenseAsync(client, new(2m, "Order middle EUR", new DateOnly(2032, 5, 1)), ct);
+        await CreateExpenseAsync(client, new(3m, "Order middle USD", new DateOnly(2032, 5, 2), "USD"), ct);
+        await CreateExpenseAsync(client, new(4m, "Order newest", new DateOnly(2032, 9, 1)), ct);
+
+        var totals = await client.GetFromJsonAsync<List<MonthlyCurrencyTotalResponse>>(
+            "/api/expenses/totals", JsonOptions, ct);
+
+        Assert.NotNull(totals);
+        var ourMonths = totals
+            .Where(t => t.Month is "2032-01" or "2032-05" or "2032-09")
+            .ToList();
+
+        Assert.Equal(
+            [("2032-09", "EUR"), ("2032-05", "EUR"), ("2032-05", "USD"), ("2032-01", "EUR")],
+            ourMonths.Select(t => (t.Month, t.Currency)).ToList());
+    }
+
     private static async Task<Guid> CreateExpenseAsync(
         HttpClient client,
         CreateExpenseRequest request,

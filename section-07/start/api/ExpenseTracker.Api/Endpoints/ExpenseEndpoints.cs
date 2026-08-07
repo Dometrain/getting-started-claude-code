@@ -15,6 +15,7 @@ public static class ExpenseEndpoints
         group.MapPost("/", CreateAsync);
         group.MapGet("/", ListAsync);
         group.MapGet("/recent", ListRecentAsync);
+        group.MapGet("/totals", ListTotalsAsync);
         group.MapGet("/{id:guid}", GetByIdAsync);
 
         return routes;
@@ -150,6 +151,25 @@ public static class ExpenseEndpoints
             .ToListAsync(cancellationToken);
 
         return Results.Ok(expenses);
+    }
+
+    private static async Task<IResult> ListTotalsAsync(
+        ExpenseDbContext db,
+        CancellationToken cancellationToken)
+    {
+        var grouped = await db.Expenses
+            .AsNoTracking()
+            .GroupBy(e => new { e.Date.Year, e.Date.Month, e.Currency })
+            .Select(g => new { g.Key.Year, g.Key.Month, g.Key.Currency, Total = g.Sum(e => e.Amount) })
+            .ToListAsync(cancellationToken);
+
+        var totals = grouped
+            .Select(g => new MonthlyCurrencyTotalResponse($"{g.Year:D4}-{g.Month:D2}", g.Currency, g.Total))
+            .OrderByDescending(t => t.Month, StringComparer.Ordinal)
+            .ThenBy(t => t.Currency, StringComparer.Ordinal)
+            .ToList();
+
+        return Results.Ok(totals);
     }
 
     private static DateOnly? ParseDateFilter(string? value, string field, Dictionary<string, string[]> errors)
